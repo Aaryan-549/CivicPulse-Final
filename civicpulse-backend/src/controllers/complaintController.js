@@ -34,7 +34,7 @@ export const createCivicComplaint = async (req, res, next) => {
         latitude: parseFloat(latitude),
         longitude: parseFloat(longitude),
         userId,
-        validationStatus: 'Approved'
+        validationStatus: 'Manual Review'
       },
       include: {
         user: {
@@ -86,18 +86,23 @@ export const createTrafficComplaint = async (req, res, next) => {
         imagePublicId = result.public_id;
         console.log('✓ Image uploaded to Cloudinary:', imageUrl);
 
-        // Try ML validation but don't fail if it doesn't work
-        try {
-          const mlResult = await validatePlate(req.file.buffer);
-          if (mlResult.detected) {
-            detectedPlate = mlResult.plate_number;
-            confidence = mlResult.confidence;
-            validationStatus = confidence >= 0.8 ? 'Approved' : 'Manual Review';
-          } else {
+        // Only run ML validation for "Wrong Parking" subcategory
+        if (subcategory === 'Wrong Parking') {
+          try {
+            const mlResult = await validatePlate(req.file.buffer);
+            if (mlResult.detected) {
+              detectedPlate = mlResult.plate_number;
+              confidence = mlResult.confidence;
+              validationStatus = confidence >= 0.7 ? 'Approved' : 'Manual Review';
+            } else {
+              validationStatus = 'Manual Review';
+            }
+          } catch (mlError) {
+            console.log('ML service failed, skipping validation:', mlError.message);
             validationStatus = 'Manual Review';
           }
-        } catch (mlError) {
-          console.log('ML service failed, skipping validation:', mlError.message);
+        } else {
+          // For non-parking violations, set to Manual Review
           validationStatus = 'Manual Review';
         }
       } catch (error) {

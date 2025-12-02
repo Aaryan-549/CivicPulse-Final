@@ -2,9 +2,11 @@ import 'package:app/constants.dart';
 import 'package:app/widgets/complaint.dart';
 import 'package:flutter/material.dart';
 import 'package:app/services/complaint_service.dart';
+import 'package:app/services/socket_service.dart';
 import 'package:app/models/complaint_model.dart';
 import 'package:app/providers/auth_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class MyComplaintsPageContents extends StatefulWidget {
   const MyComplaintsPageContents({super.key});
@@ -16,6 +18,7 @@ class MyComplaintsPageContents extends StatefulWidget {
 
 class _MyComplaintsPageContentsState extends State<MyComplaintsPageContents> {
   final ComplaintService _complaintService = ComplaintService();
+  final SocketService _socketService = SocketService();
   List<Complaint> _complaints = [];
   bool _isLoading = true;
   String? _errorMessage;
@@ -24,6 +27,28 @@ class _MyComplaintsPageContentsState extends State<MyComplaintsPageContents> {
   void initState() {
     super.initState();
     _loadComplaints();
+    _setupSocketConnection();
+  }
+
+  void _setupSocketConnection() async {
+    const storage = FlutterSecureStorage();
+    final token = await storage.read(key: 'token');
+
+    if (token != null) {
+      _socketService.connect(token);
+
+      // Listen for complaint updates
+      _socketService.onComplaintUpdated((data) {
+        // Reload complaints when an update is received
+        _loadComplaints();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _socketService.removeAllListeners();
+    super.dispose();
   }
 
   Future<void> _loadComplaints() async {
